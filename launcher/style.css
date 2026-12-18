@@ -1,0 +1,78 @@
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; background: #07090d; overflow: hidden;
+    font-family: "SamsungOne", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #f4f5f7; }
+  #stage { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden;
+    transform-origin: 0 0; background: linear-gradient(160deg, #141a24 0%, #0a0d13 55%, #07090d 100%); }
+
+  /* ---------- video em tela cheia, apps por cima ---------- */
+  #top { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; }
+  #playerBox { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; background: #000; }
+  #playerFrame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+  #playerShield { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  #playerMsg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; padding: 120px;
+    font-size: 30px; line-height: 1.45; color: #aab2c0; background: #0d1117; display: none; }
+  #playerMsg b { color: #f2b441; font-weight: 600; }
+  #side { position: absolute; top: 24px; right: 40px; width: 420px; transition: opacity .4s; }
+  #topbar { text-align: right; text-shadow: 0 2px 10px rgba(0,0,0,.9); }
+  #clock { display: block; font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #date { display: block; font-size: 22px; color: #e3e7ee; margin-top: 4px; }
+  #now { display: none; }
+  #stage.videoOnly #bottom { opacity: 0; }
+
+  /* ---------- parte de baixo: apps em quadrados ---------- */
+  #bottom { position: absolute; top: 640px; left: 0; width: 1920px; height: 440px; transition: opacity .4s;
+    background: linear-gradient(to top, rgba(0,0,0,.85) 0%, rgba(0,0,0,.55) 60%, rgba(0,0,0,0) 100%); }
+  #rowTitle { display: none; }
+  #rowTitle { position: absolute; top: 10px; left: 48px; font-size: 22px; letter-spacing: 4px;
+    text-transform: uppercase; color: #6d7686; }
+  #track { position: absolute; top: 140px; left: 40px; height: 290px; white-space: nowrap;
+    transition: transform .3s ease; }
+  .tile { position: relative; display: inline-block; vertical-align: top; width: 196px; height: 196px;
+    margin-right: 24px; border-radius: 20px; overflow: hidden; background: #1a212d;
+    border: 4px solid transparent; transition: transform .2s, border-color .2s, box-shadow .2s; }
+  .tile.focus { transform: scale(1.06); border-color: #f2b441;
+    box-shadow: 0 0 0 6px rgba(242,180,65,.22), 0 22px 50px rgba(0,0,0,.65); z-index: 2; }
+  .slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background-size: cover; background-position: center top; opacity: 0; transition: opacity 1.2s ease; }
+  .slide.on { opacity: 1; }
+  .shade { position: absolute; left: 0; bottom: 0; width: 100%; height: 160px;
+    background: linear-gradient(to top, rgba(0,0,0,.92) 0%, rgba(0,0,0,.6) 50%, rgba(0,0,0,0) 100%); }
+  .badge { position: absolute; top: 10px; left: 10px; padding: 5px 13px; border-radius: 999px;
+    font-size: 18px; font-weight: 700; color: #fff; white-space: nowrap; }
+  .tag { position: absolute; left: 16px; bottom: 66px; font-size: 14px; letter-spacing: 2px;
+    text-transform: uppercase; color: #f2b441; font-weight: 700; }
+  .cap { position: absolute; left: 16px; right: 16px; bottom: 12px; height: 52px; font-size: 20px;
+    font-weight: 600; line-height: 26px; white-space: normal; overflow: hidden; }
+  .big { position: absolute; left: 20px; right: 20px; top: 100px; font-size: 36px; font-weight: 700;
+    line-height: 1.1; white-space: normal; }
+
+  #toast { position: absolute; left: 50%; bottom: 250px; transform: translateX(-50%); padding: 16px 30px;
+    border-radius: 14px; background: rgba(20,26,36,.96); border: 2px solid #2c3647; font-size: 26px;
+    opacity: 0; transition: opacity .25s; white-space: nowrap; }
+  #toast.on { opacity: 1; }
+
+  /* caixa do login do YouTube por código */
+  #codeBox { display: none; position: absolute; left: 50%; top: 50%; width: 760px; margin: -300px 0 0 -380px;
+    padding: 48px; border-radius: 28px; background: rgba(13,17,23,.97); border: 2px solid #2c3647;
+    text-align: center; box-shadow: 0 30px 80px rgba(0,0,0,.7); z-index: 20; }
+  .cbT { font-size: 40px; font-weight: 700; margin-bottom: 26px; }
+  .cbS { font-size: 26px; color: #aab2c0; margin: 10px 0; }
+  .cbU { font-size: 40px; font-weight: 600; color: #f2b441; }
+  .cbC { font-size: 72px; font-weight: 800; letter-spacing: 8px; margin: 10px 0 18px; font-variant-numeric: tabular-nums; }
+  .hint { font-size: 18px; font-weight: 500; color: #e3e7ee; margin-top: 10px; }
+
+  /* barra acima dos quadrados: HDMI à esquerda, tempo + hora à direita */
+  #bar { position: absolute; top: 56px; left: 40px; right: 40px; height: 64px; }
+  #hdmiBox { position: absolute; left: 0; top: 0; white-space: nowrap; }
+  .hdmi { display: inline-block; height: 60px; line-height: 52px; padding: 0 28px; margin-right: 16px; border-radius: 999px;
+    font-size: 24px; font-weight: 600; background: rgba(20,26,36,.8); border: 3px solid rgba(255,255,255,.18);
+    transition: transform .2s, border-color .2s, background .2s; }
+  .hdmi.focus { transform: scale(1.08); border-color: #f2b441; background: rgba(40,48,62,.95); }
+  #info { position: absolute; right: 0; top: 0; height: 64px; white-space: nowrap; text-shadow: 0 2px 10px rgba(0,0,0,.9); }
+  #weather, #when { display: inline-block; vertical-align: middle; }
+  #weather { margin-right: 40px; }
+  #wIcon { font-size: 40px; vertical-align: middle; margin-right: 10px; }
+  #wTemp { font-size: 40px; font-weight: 700; vertical-align: middle; margin-right: 14px; }
+  #wDesc { font-size: 22px; color: #e3e7ee; vertical-align: middle; }
+  #when #clock { display: inline; font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; vertical-align: middle; }
+  #when #date { display: inline; font-size: 22px; color: #e3e7ee; margin-left: 14px; vertical-align: middle; }
