@@ -38,9 +38,10 @@ var CONFIG = {
     { nome: 'Disney+',     cor: '#12357a', provider: [337],  match: /disney/i,                     ids: ['MCmYXNxgcu.DisneyPlus'] },
     { nome: 'Max',         cor: '#5b21b6', provider: [1899, 384], match: /hbo|\bmax\b/i,                ids: [] },
     { nome: 'Globoplay',   cor: '#d9480f', provider: [307],  match: /globo/i,                      ids: [] },
+    { nome: 'Claro tv+',   cor: '#da291c', provider: [484, 167], match: /claro/i,                ids: [] },
     { nome: 'Crunchyroll', cor: '#f47521', provider: [283, 1968], match: /crunchyroll/i,           ids: [] },
     { nome: 'YouTube',     cor: '#b91c1c', provider: null, match: /^youtube$/i, ids: ['9Ur5IzDKqV.TizenYouTube', '111299001912'] },
-    { nome: 'Plex',        cor: '#3a3a3a', provider: null, match: /plex/i,                       ids: [] }
+    { nome: 'Plex',        cor: '#3a3a3a', provider: [538], match: /plex/i,                       ids: [] }
   ],
   /* Botões de entrada HDMI acima dos quadrados (confira o número da porta atrás da TV) */
   HDMI: [
