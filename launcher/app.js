@@ -169,7 +169,7 @@ function mix(t) {
   if (out.length) { var first = !t.slides.length; t.slides = out; if (first) { t.pos = -1; show(t); } }
 }
 function loadCatalog(t) {
-  var p = t.app.provider; if (!p || !CONFIG.TMDB_KEY) return;
+  var p = t.app.provider; if (!p || !CONFIG.TMDB_KEY || t.pessoal) return;
   var hoje = new Date(), antes = new Date(hoje.getTime() - 21 * 864e5);
   var ps = p.join('|');
   Promise.all([
@@ -184,7 +184,7 @@ function loadCatalog(t) {
     };
     var tv = pick(res[0].results, 4, 'Episódio novo'), mv = pick(res[1].results, 3, 'Filme'), out = [];
     while (tv.length || mv.length) { if (tv.length) out.push(tv.shift()); if (mv.length) out.push(mv.shift()); }
-    t.cat = out; mix(t);
+    if (!t.pessoal) { t.cat = out; mix(t); }
   });
 }
 
@@ -364,7 +364,7 @@ function paint() {
 }
 paint.first = 0;
 
-var KEY = { RED: 403, GREEN: 404, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 10009, PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, NEXT: 10233, PREV: 10232, FF: 417, RW: 412 };
+var KEY = { RED: 403, GREEN: 404, YELLOW: 405, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 10009, PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, NEXT: 10233, PREV: 10232, FF: 417, RW: 412 };
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
   if (hdmiOn) {                                   /* vendo o videogame: só o Voltar importa */
@@ -397,6 +397,7 @@ document.addEventListener('keydown', function (e) {
   else if (k === KEY.PREV || k === KEY.RW) cmd('prev');
   else if (k === KEY.RED) { loginYouTube(); return; }
   else if (k === KEY.GREEN) { ytConnect(); return; }
+  else if (k === KEY.YELLOW) { plexConnect(); return; }
   else if (k === KEY.BACK && $('codeBox') && $('codeBox').style.display === 'block') { codeBox(''); }
   else if (k === KEY.BACK) { if (focusRow !== 2) focusRow = 2; else return; }
   else return;
@@ -421,7 +422,7 @@ document.addEventListener('keyup', function (e) {
 });
 
 if (isTV) {
-  try { tizen.tvinputdevice.registerKeyBatch(['ColorF0Red', 'ColorF1Green', 'MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaFastForward', 'MediaRewind']); } catch (e) {}
+  try { tizen.tvinputdevice.registerKeyBatch(['ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaTrackNext', 'MediaTrackPrevious', 'MediaFastForward', 'MediaRewind']); } catch (e) {}
   /* ao voltar de outro app, retoma a música */
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { cmd('play'); loadInstalled(); } });
 }
@@ -531,6 +532,94 @@ function loadClima() {
     }).catch(function () {});
 }
 
+/* ---------- Plex: seu servidor (continuar assistindo + adicionados) ----------
+   Conecta pelo código de 4 letras em plex.tv/link (botão amarelo). */
+var PLEX = { cid: null };
+function plexHeaders(tok) {
+  if (!PLEX.cid) { PLEX.cid = store('plex.cid') || ('meu-launcher-' + Date.now().toString(36)); store('plex.cid', PLEX.cid); }
+  var h = { 'Accept': 'application/json', 'X-Plex-Product': 'Meu Launcher', 'X-Plex-Client-Identifier': PLEX.cid };
+  if (tok) h['X-Plex-Token'] = tok;
+  return h;
+}
+function plexTile() { var t = null; tiles.forEach(function (x) { if (x.app.nome === 'Plex') t = x; }); return t; }
+function plexConnect() {
+  fetch('https://plex.tv/api/v2/pins?strong=false', { method: 'POST', headers: plexHeaders() })
+    .then(function (r) { return r.json(); })
+    .then(function (pin) {
+      if (!pin.code) { toast('O Plex não respondeu, tente de novo'); return; }
+      codeBox('<div class="cbT">Conectar o Plex</div><div class="cbS">No celular ou PC, abra</div>' +
+        '<div class="cbU">plex.tv/link</div><div class="cbS">e digite o código</div>' +
+        '<div class="cbC">' + pin.code + '</div><div class="cbS">Aperte Voltar para cancelar</div>');
+      var fim = Date.now() + 15 * 60 * 1000;
+      (function poll() {
+        if (!$('codeBox') || $('codeBox').style.display === 'none') return;
+        if (Date.now() > fim) { codeBox(''); toast('O código expirou, aperte o amarelo de novo'); return; }
+        fetch('https://plex.tv/api/v2/pins/' + pin.id, { headers: plexHeaders() })
+          .then(function (r) { return r.json(); })
+          .then(function (p) {
+            if (p.authToken) { store('plex.token', p.authToken); store('plex.server', ''); codeBox(''); toast('Plex conectado!'); loadPlex(); }
+            else setTimeout(poll, 3000);
+          }).catch(function () { setTimeout(poll, 5000); });
+      })();
+    }).catch(function () { toast('Sem conexão com o Plex'); });
+}
+function plexServer(tok) {
+  var salvo = store('plex.server');
+  if (salvo) { try { return Promise.resolve(JSON.parse(salvo)); } catch (e) {} }
+  return fetch('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1', { headers: plexHeaders(tok) })
+    .then(function (r) { return r.json(); })
+    .then(function (list) {
+      var srv = (list || []).filter(function (r) { return /server/.test(r.provides || ''); })
+        .sort(function (a, b) { return (b.owned ? 1 : 0) - (a.owned ? 1 : 0); })[0];
+      if (!srv) return null;
+      var cons = (srv.connections || []).slice().sort(function (a, b) {
+        return (b.local ? 2 : 0) + (b.relay ? 0 : 1) - ((a.local ? 2 : 0) + (a.relay ? 0 : 1));
+      });
+      /* testa as conexões em ordem (rede de casa primeiro) e fica com a primeira que responder */
+      return new Promise(function (ok) {
+        (function tenta(i) {
+          if (i >= cons.length) { ok(null); return; }
+          var c = cons[i], tk = srv.accessToken || tok, done = false;
+          var t = setTimeout(function () { if (!done) { done = true; tenta(i + 1); } }, 4000);
+          fetch(c.uri + '/identity', { headers: plexHeaders(tk) }).then(function (r) {
+            if (done) return; done = true; clearTimeout(t);
+            if (r.ok) { var s = { uri: c.uri, token: tk, nome: srv.name }; store('plex.server', JSON.stringify(s)); ok(s); }
+            else tenta(i + 1);
+          }).catch(function () { if (!done) { done = true; clearTimeout(t); tenta(i + 1); } });
+        })(0);
+      });
+    }).catch(function () { return null; });
+}
+function plexImg(s, path) {
+  return s.uri + '/photo/:/transcode?width=400&height=600&minSize=1&upscale=1&url=' + encodeURIComponent(path) + '&X-Plex-Token=' + s.token;
+}
+function plexItem(s, m, tag) {
+  var ep = m.type === 'episode';
+  var titulo = ep ? (m.grandparentTitle + ' · T' + m.parentIndex + 'E' + m.index) : (m.parentTitle && m.type === 'season' ? m.parentTitle + ' · ' + m.title : m.title);
+  var img = m.grandparentThumb && ep ? m.grandparentThumb : (m.parentThumb && m.type === 'season' ? m.parentThumb : m.thumb);
+  return img ? { titulo: titulo, tag: tag, img: plexImg(s, img) } : null;
+}
+function loadPlex() {
+  var t = plexTile(), tok = store('plex.token');
+  if (!t) return;
+  if (!tok) { t.el.querySelector('.big').innerHTML = 'Plex<div class="hint">🟡 conectar servidor</div>'; return; }
+  plexServer(tok).then(function (s) {
+    if (!s) { toast('Não achei o seu servidor Plex (ele está ligado?)'); store('plex.server', ''); return; }
+    var get = function (p) {
+      return fetch(s.uri + p, { headers: plexHeaders(s.token) }).then(function (r) { return r.ok ? r.json() : {}; })
+        .then(function (d) { return (d.MediaContainer && d.MediaContainer.Metadata) || []; }).catch(function () { return []; });
+    };
+    Promise.all([get('/library/onDeck?X-Plex-Container-Size=10'), get('/library/recentlyAdded?X-Plex-Container-Size=12')])
+      .then(function (r) {
+        t.pessoal = true;
+        t.fav = r[0].map(function (m) { return plexItem(s, m, 'Continuar'); }).filter(Boolean);
+        t.cat = r[1].map(function (m) { return plexItem(s, m, 'Novo no Plex'); }).filter(Boolean);
+        t.slides = []; mix(t);
+      });
+  });
+}
+
 buildBar(); loadClima(); setInterval(loadClima, 30 * 60 * 1000);
 buildTiles(); paint(); loadInstalled(); startPlayer(); startCarousels();
 if (CONFIG.AUTO_YOUTUBE) setTimeout(playOnYouTube, 2500);
+loadPlex(); setInterval(loadPlex, 30 * 60 * 1000);
