@@ -94,7 +94,7 @@ function startPlayer() {
     'list=' + encodeURIComponent(CONFIG.PLAYLIST_ID) +
     '&index=' + (same ? (store('lp.index') || 0) : 0) +
     '&t=' + (same ? (store('lp.time') || 0) : 0) +
-    '&mute=' + ((isTV && !CONFIG.AUTO_YOUTUBE) ? 0 : 1);
+    '&mute=' + ((isTV && !CONFIG.AUTO_YOUTUBE) ? 0 : 1) + (store('shuffle') === '1' ? '&shuffle=1' : '');
   store('lp.list', CONFIG.PLAYLIST_ID);
   $('playerFrame').src = url; playerOn = true;
 }
@@ -625,7 +625,8 @@ function loadPlex() {
 }
 
 /* ---------- configurações (engrenagem no canto superior direito) ---------- */
-var cfg = { open: false, sel: 0, moving: false, list: [], inicial: '' };
+var cfg = { open: false, view: 'menu', sel: 0, moving: false, list: [], inicial: '', pls: null };
+var plSalva = store('playlist'); if (plSalva) CONFIG.PLAYLIST_ID = plSalva;
 function aplicarOrdem() {
   var o = null; try { o = JSON.parse(store('ordem') || 'null'); } catch (e) {}
   if (!o || !o.length) return;
@@ -640,42 +641,109 @@ function buildGear() {
   $('stage').appendChild(g);
   var s = document.createElement('div'); s.id = 'settings';
   s.innerHTML = '<div class="panel"><div class="sTitle">Configurações</div>' +
-    '<div class="sSub">Ordem dos quadrados</div><div id="sList"></div>' +
-    '<div class="sHint">▲▼ escolher · OK pegar / soltar · Voltar salva e fecha</div></div>';
+    '<div class="sSub" id="sSub"></div><div id="sList"></div><div class="sHint" id="sHint"></div></div>';
   $('stage').appendChild(s);
 }
 function openCfg() {
-  cfg.list = CONFIG.APPS.map(function (a) { return a.nome; });
-  cfg.inicial = cfg.list.join('|'); cfg.sel = 0; cfg.moving = false; cfg.open = true;
+  cfg.open = true; cfg.view = 'menu'; cfg.sel = 0; cfg.moving = false;
   $('settings').style.display = 'block'; renderCfg();
 }
+function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function cfgItems() {
+  if (cfg.view === 'menu') return [
+    { html: '☰  Ordem dos quadrados' },
+    { html: '♫  Playlist de fundo' }
+  ];
+  if (cfg.view === 'ordem') {
+    var it = cfg.list.map(function (n, i) {
+      var mv = i === cfg.sel && cfg.moving;
+      return { html: '<span class="num">' + (i + 1) + '</span>' + esc(n) + (mv ? '<span class="arrows">▲▼</span>' : ''), cls: mv ? ' moving' : '' };
+    });
+    it.push({ html: '↺ Voltar para a ordem original', cls: ' reset' });
+    return it;
+  }
+  var aleat = store('shuffle') === '1';
+  var lista = [{ html: '🔀  Aleatório: <b>' + (aleat ? 'Ligado' : 'Desligado') + '</b>' }];
+  if (cfg.pls === null) lista.push({ html: 'Carregando suas playlists…', cls: ' reset' });
+  else if (cfg.pls === 'login') lista.push({ html: 'Conecte o YouTube: aperte 123 > verde e use o código', cls: ' reset' });
+  else if (!cfg.pls.length) lista.push({ html: 'Nenhuma playlist encontrada na sua conta', cls: ' reset' });
+  else cfg.pls.forEach(function (p) {
+    var atual = p.id === CONFIG.PLAYLIST_ID;
+    lista.push({ html: '<span class="meta">' + p.qtd + ' vídeos' +
+      (p.privada ? ' · <b class="priv">privada</b>' : '') + (atual ? ' · <b class="ok">tocando</b>' : '') + '</span>' + esc(p.titulo) });
+  });
+  return lista;
+}
 function renderCfg() {
-  var html = cfg.list.map(function (n, i) {
-    var c = 'item' + (i === cfg.sel ? ' focus' : '') + (i === cfg.sel && cfg.moving ? ' moving' : '');
-    return '<div class="' + c + '"><span class="num">' + (i + 1) + '</span>' + n +
-      (i === cfg.sel && cfg.moving ? '<span class="arrows">▲▼</span>' : '') + '</div>';
-  }).join('');
-  html += '<div class="item reset' + (cfg.sel === cfg.list.length ? ' focus' : '') + '">↺ Voltar para a ordem original</div>';
-  $('sList').innerHTML = html;
+  var subs = { menu: 'Escolha uma opção', ordem: 'Ordem dos quadrados', playlist: 'Playlist de fundo' };
+  var hints = { menu: '▲▼ escolher · OK abrir · Voltar fecha',
+    ordem: '▲▼ escolher · OK pegar / soltar · Voltar salva',
+    playlist: '▲▼ escolher · OK tocar · Voltar retorna' };
+  $('sSub').textContent = subs[cfg.view]; $('sHint').textContent = hints[cfg.view];
+  var it = cfgItems(), MAX = 10, ini = Math.max(0, Math.min(cfg.sel - 4, it.length - MAX));
+  $('sList').innerHTML = it.slice(ini, ini + MAX).map(function (x, k) {
+    var i = ini + k;
+    return '<div class="item' + (i === cfg.sel ? ' focus' : '') + (x.cls || '') + '">' + x.html + '</div>';
+  }).join('') + (it.length > ini + MAX ? '<div class="more">▼ mais</div>' : '');
+}
+function loadPlaylists() {
+  cfg.pls = null; renderCfg();
+  ytToken().then(function (tok) {
+    if (!tok) { cfg.pls = 'login'; renderCfg(); return; }
+    ytGet('/playlists?part=snippet,contentDetails,status&mine=true&maxResults=50', tok).then(function (r) {
+      cfg.pls = (r.items || []).map(function (p) {
+        return { id: p.id, titulo: p.snippet.title, qtd: p.contentDetails ? p.contentDetails.itemCount : '?',
+          privada: p.status && p.status.privacyStatus === 'private' };
+      });
+      if (cfg.view === 'playlist') renderCfg();
+    });
+  });
+}
+function tocarPlaylist(id) {
+  CONFIG.PLAYLIST_ID = id; store('playlist', id); store('lp.index', 0); store('lp.time', 0); store('lp.list', '');
+  startPlayer(); renderCfg();
 }
 function closeCfg() {
-  cfg.open = false; cfg.moving = false; $('settings').style.display = 'none';
-  if (cfg.list.join('|') !== cfg.inicial) { store('ordem', JSON.stringify(cfg.list)); location.reload(); return; }
-  paint();
+  cfg.open = false; cfg.moving = false; $('settings').style.display = 'none'; paint();
 }
 function cfgKey(k) {
-  var n = cfg.list.length, s = cfg.sel, l = cfg.list;
-  if (k === KEY.UP) {
-    if (cfg.moving && s > 0 && s < n) { var t = l[s - 1]; l[s - 1] = l[s]; l[s] = t; }
-    cfg.sel = Math.max(0, s - 1);
-  } else if (k === KEY.DOWN) {
-    if (cfg.moving && s < n - 1) { var u = l[s + 1]; l[s + 1] = l[s]; l[s] = u; cfg.sel = s + 1; }
-    else if (!cfg.moving) cfg.sel = Math.min(n, s + 1);
+  var it = cfgItems(), n = it.length, s = cfg.sel;
+  if (cfg.view === 'ordem') {
+    var l = cfg.list, m = l.length;
+    if (k === KEY.UP) {
+      if (cfg.moving && s > 0 && s < m) { var t = l[s - 1]; l[s - 1] = l[s]; l[s] = t; }
+      cfg.sel = Math.max(0, s - 1);
+    } else if (k === KEY.DOWN) {
+      if (cfg.moving && s < m - 1) { var u = l[s + 1]; l[s + 1] = l[s]; l[s] = u; cfg.sel = s + 1; }
+      else if (!cfg.moving) cfg.sel = Math.min(m, s + 1);
+    } else if (k === KEY.OK) {
+      if (s === m) { store('ordem', ''); cfg.open = false; location.reload(); return; }
+      cfg.moving = !cfg.moving;
+    } else if (k === KEY.BACK) {
+      if (cfg.moving) cfg.moving = false;
+      else if (l.join('|') !== cfg.inicial) { store('ordem', JSON.stringify(l)); cfg.open = false; location.reload(); return; }
+      else { cfg.view = 'menu'; cfg.sel = 0; }
+    } else return;
+    renderCfg(); return;
+  }
+  if (k === KEY.UP) cfg.sel = Math.max(0, s - 1);
+  else if (k === KEY.DOWN) cfg.sel = Math.min(n - 1, s + 1);
+  else if (k === KEY.BACK) {
+    if (cfg.view === 'menu') { closeCfg(); return; }
+    cfg.view = 'menu'; cfg.sel = 0;
   } else if (k === KEY.OK) {
-    if (s === n) { store('ordem', ''); cfg.open = false; location.reload(); return; }
-    cfg.moving = !cfg.moving;
-  } else if (k === KEY.BACK) {
-    if (cfg.moving) cfg.moving = false; else { closeCfg(); return; }
+    if (cfg.view === 'menu') {
+      if (s === 0) { cfg.view = 'ordem'; cfg.list = CONFIG.APPS.map(function (a) { return a.nome; }); cfg.inicial = cfg.list.join('|'); }
+      else { cfg.view = 'playlist'; loadPlaylists(); }
+      cfg.sel = 0; cfg.moving = false;
+    } else if (cfg.view === 'playlist') {
+      if (s === 0) { store('shuffle', store('shuffle') === '1' ? '0' : '1'); startPlayer(); }
+      else if (cfg.pls && cfg.pls.length && cfg.pls[s - 1]) {
+        var p = cfg.pls[s - 1];
+        if (p.privada) toast('Essa playlist é privada: mude para "Não listada" no YouTube para tocar aqui');
+        else tocarPlaylist(p.id);
+      }
+    }
   } else return;
   renderCfg();
 }
