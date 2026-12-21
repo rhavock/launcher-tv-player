@@ -312,7 +312,7 @@ function loadFavorites() {
         var wp = (d['watch/providers'] && d['watch/providers'].results && d['watch/providers'].results[CONFIG.REGIAO]) || {};
         var ids = (wp.flatrate || []).concat(wp.ads || []).map(function (x) { return x.provider_id; });
         var slide = { titulo: d.name, tag: tagFor(d), img: 'https://image.tmdb.org/t/p/w500' + (d.poster_path || d.backdrop_path) };
-        AGENDA.push({ nome: d.name, next: d.next_episode_to_air, last: d.last_episode_to_air, ativa: d.in_production, servico: ((wp.flatrate || wp.ads || [])[0] || {}).provider_name || '' });
+        AGENDA.push({ nome: d.name, next: d.next_episode_to_air, last: d.last_episode_to_air, ativa: d.in_production, prov: ids, servico: ((wp.flatrate || wp.ads || [])[0] || {}).provider_name || '' });
         tiles.forEach(function (t) {
           var p = t.app.provider || [];
           for (var i = 0; i < p.length; i++) if (ids.indexOf(p[i]) >= 0) { t.fav.push(slide); break; }
@@ -674,6 +674,16 @@ function diaLabel(iso) {
 }
 function epLabel(e) { return 'T' + e.season_number + 'E' + e.episode_number; }
 function openAgenda() {
+/* abre o app do serviço onde a série passa (episódio direto não é possível nos apps da TV) */
+function abrirSerie(s) {
+  var app = null;
+  CONFIG.APPS.forEach(function (a) {
+    if (app || !a.provider) return;
+    for (var i = 0; i < a.provider.length; i++) if ((s.prov || []).indexOf(a.provider[i]) >= 0) { app = a; break; }
+  });
+  if (!app) { toast((s.servico || 'Este serviço') + ' não tem quadrado no launcher'); return; }
+  closeCfg(); toast('Abrindo ' + s.nome + ' no ' + app.nome); launch(app);
+}
   cfg.open = true; cfg.view = 'agenda'; cfg.sel = 0; cfg.moving = false;
   $('settings').style.display = 'block'; renderCfg();
 }
@@ -689,13 +699,13 @@ function agendaItems() {
   var linha = function (x, tag) {
     return { html: '<span class="meta">' + esc(x.s.servico) + '</span><span class="quando' + (tag ? ' ' + tag : '') + '">' +
       diaLabel(x.d) + '</span>' + esc(x.s.nome) + ' <span class="ep">' + epLabel(x.e) + '</span>' };
-  };
+      diaLabel(x.d) + '</span>' + esc(x.s.nome) + ' <span class="ep">' + epLabel(x.e) + '</span>', abre: x.s };
   var out = [];
   if (prox.length) { out.push({ html: 'Próximos episódios', cls: ' grupo' }); prox.forEach(function (x) { out.push(linha(x, x.d === hoje ? 'hoje' : '')); }); }
   if (rec.length) { out.push({ html: 'Saíram nos últimos 7 dias', cls: ' grupo' }); rec.forEach(function (x) { out.push(linha(x, 'saiu')); }); }
   if (sem.length) { out.push({ html: 'Sem data anunciada', cls: ' grupo' });
     sem.forEach(function (s) { out.push({ html: '<span class="meta">' + esc(s.servico) + '</span>' + esc(s.nome), cls: ' reset' }); }); }
-  return out;
+    sem.forEach(function (s) { out.push({ html: '<span class="meta">' + esc(s.servico) + '</span>' + esc(s.nome), cls: ' reset', abre: s }); }); }
 }
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function cfgItems() {
@@ -728,7 +738,7 @@ function renderCfg() {
   var subs = { agenda: 'Agenda das suas séries favoritas', menu: 'Escolha uma opção', ordem: 'Ordem dos quadrados',
     playlist: 'Playlists de fundo · marque as que devem tocar (' + cfg.marcadas.length + ' marcadas)' };
   var hints = { agenda: '▲▼ rolar · Voltar fecha', menu: '▲▼ escolher · OK abrir · Voltar fecha',
-    ordem: '▲▼ escolher · OK pegar / soltar · Voltar salva',
+  var hints = { agenda: '▲▼ escolher · OK abre o app da série · Voltar fecha', menu: '▲▼ escolher · OK abrir · Voltar fecha',
     playlist: '▲▼ escolher · OK marca / desmarca · Voltar aplica' };
   $('sSub').textContent = subs[cfg.view]; $('sHint').textContent = hints[cfg.view];
   $('settings').querySelector('.sTitle').textContent = cfg.view === 'agenda' ? 'Lançamentos' : 'Configurações';
@@ -819,6 +829,8 @@ function cfgKey(k) {
       if (s === 0) { cfg.view = 'ordem'; cfg.list = CONFIG.APPS.map(function (a) { return a.nome; }); cfg.inicial = cfg.list.join('|'); }
       else { cfg.view = 'playlist'; cfg.marcadas = marcadasSalvas(); loadPlaylists(); }
       cfg.sel = 0; cfg.moving = false;
+    } else if (cfg.view === 'agenda') {
+      if (it[s] && it[s].abre) { abrirSerie(it[s].abre); return; }
     } else if (cfg.view === 'playlist') {
       if (s === 0) { store('shuffle', store('shuffle') === '1' ? '0' : '1'); startPlayer(); }
       else if (cfg.pls && cfg.pls.length && cfg.pls[s - 1]) {
