@@ -42,11 +42,9 @@
       playerVars: { autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, mute: q.mute === '1' ? 1 : 0 },
       events: {
         onReady: function () {
-          player.loadPlaylist({
-            listType: 'playlist', list: q.list,
-            index: parseInt(q.index || '0', 10) || 0,
-            startSeconds: parseInt(q.t || '0', 10) || 0
-          });
+          var ini = parseInt(q.index || '0', 10) || 0, seg = parseInt(q.t || '0', 10) || 0;
+          if (q.videos) player.loadPlaylist(q.videos.split(','), ini, seg);
+          else player.loadPlaylist({ listType: 'playlist', list: q.list, index: ini, startSeconds: seg });
           player.setLoop(true);
           if (q.shuffle === '1') setTimeout(function () { player.setShuffle(true); player.nextVideo(); }, 1500);
           setInterval(report, 5000);
