@@ -96,3 +96,8 @@
   #sList .moving .num { color: #111; }
   #sList .arrows { position: absolute; right: 24px; }
   .sHint { font-size: 22px; color: #aab2c0; margin-top: 16px; }
+  #sList .meta { float: right; margin-left: 16px; font-size: 20px; font-weight: 500; color: #aab2c0; }
+  #sList .meta .priv { color: #f87171; font-weight: 600; }
+  #sList .meta .ok { color: #4ade80; font-weight: 600; }
+  #sList .item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #settings .more { text-align: center; font-size: 20px; color: #6d7686; }
