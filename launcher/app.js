@@ -494,12 +494,13 @@ function remoteKey(key, ok, fail) {
 /* 2º jeito: mostra o HDMI em tela cheia dentro do launcher (Voltar retorna) */
 function showHdmiWindow(h) {
   try {
-    var src = { type: 'HDMI', number: h.porta };
+    tizen.systeminfo.getPropertyValue('VIDEOSOURCE', function (vs) { var lig = vs.connected || []; var src = lig.filter(function (s) { return s.type === 'HDMI' && s.number === h.porta; })[0]; if (!src) { toast('Nada ligado no HDMI ' + h.porta + ' (ligados: ' + lig.map(function (s) { return s.type + ' ' + s.number; }).join(', ') + ')'); return; }
     tizen.tvwindow.setSource(src, function () {
       tizen.tvwindow.show(function () {
         hdmiOn = true; document.body.style.background = 'transparent'; $('stage').style.visibility = 'hidden';
       }, function (e) { toast('Não consegui mostrar o HDMI ' + h.porta + ': ' + e.message); }, ['0px', '0px', '1920px', '1080px'], 'MAIN');
     }, function (e) { toast('HDMI ' + h.porta + ' indisponível: ' + e.message); }, 'MAIN');
+    }, function (e) { toast('Não consegui listar as entradas: ' + e.message); });
   } catch (e) { toast('Esta TV não deixou trocar a entrada: ' + e.message); }
 }
 function openHdmi(h) {
