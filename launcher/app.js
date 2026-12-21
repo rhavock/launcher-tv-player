@@ -89,13 +89,13 @@ function startPlayer() {
     $('nowTitle').textContent = 'Sua playlist aparece aqui';
     return;
   }
-  var same = store('lp.list') === CONFIG.PLAYLIST_ID;
+  var fila = store('fila') || '', chave = fila ? 'fila:' + fila.length + ':' + fila.slice(0, 11) : CONFIG.PLAYLIST_ID, same = store('lp.list') === chave;
   var url = CONFIG.PLAYER_URL + (CONFIG.PLAYER_URL.indexOf('?') < 0 ? '?' : '&') +
-    'list=' + encodeURIComponent(CONFIG.PLAYLIST_ID) +
+    (fila ? 'videos=' + fila : 'list=' + encodeURIComponent(CONFIG.PLAYLIST_ID)) +
     '&index=' + (same ? (store('lp.index') || 0) : 0) +
     '&t=' + (same ? (store('lp.time') || 0) : 0) +
     '&mute=' + ((isTV && !CONFIG.AUTO_YOUTUBE) ? 0 : 1) + (store('shuffle') === '1' ? '&shuffle=1' : '');
-  store('lp.list', CONFIG.PLAYLIST_ID);
+  store('lp.list', chave);
   $('playerFrame').src = url; playerOn = true;
 }
 function cmd(c) { if (!playerOn) return; try { $('playerFrame').contentWindow.postMessage({ cmd: c }, '*'); } catch (e) {} }
@@ -625,7 +625,7 @@ function loadPlex() {
 }
 
 /* ---------- configurações (engrenagem no canto superior direito) ---------- */
-var cfg = { open: false, view: 'menu', sel: 0, moving: false, list: [], inicial: '', pls: null };
+var cfg = { open: false, view: 'menu', sel: 0, moving: false, list: [], inicial: '', pls: null, marcadas: [] };
 var plSalva = store('playlist'); if (plSalva) CONFIG.PLAYLIST_ID = plSalva;
 function aplicarOrdem() {
   var o = null; try { o = JSON.parse(store('ordem') || 'null'); } catch (e) {}
@@ -668,17 +668,18 @@ function cfgItems() {
   else if (cfg.pls === 'login') lista.push({ html: 'Conecte o YouTube: aperte 123 > verde e use o código', cls: ' reset' });
   else if (!cfg.pls.length) lista.push({ html: 'Nenhuma playlist encontrada na sua conta', cls: ' reset' });
   else cfg.pls.forEach(function (p) {
-    var atual = p.id === CONFIG.PLAYLIST_ID;
-    lista.push({ html: '<span class="meta">' + p.qtd + ' vídeos' +
-      (p.privada ? ' · <b class="priv">privada</b>' : '') + (atual ? ' · <b class="ok">tocando</b>' : '') + '</span>' + esc(p.titulo) });
+    var on = cfg.marcadas.indexOf(p.id) >= 0;
+    lista.push({ html: '<span class="meta">' + p.qtd + ' vídeos' + (p.privada ? ' · privada' : '') + '</span>' +
+      '<span class="chk' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span>' + esc(p.titulo), cls: on ? ' marcada' : '' });
   });
   return lista;
 }
 function renderCfg() {
-  var subs = { menu: 'Escolha uma opção', ordem: 'Ordem dos quadrados', playlist: 'Playlist de fundo' };
+  var subs = { menu: 'Escolha uma opção', ordem: 'Ordem dos quadrados',
+    playlist: 'Playlists de fundo · marque as que devem tocar (' + cfg.marcadas.length + ' marcadas)' };
   var hints = { menu: '▲▼ escolher · OK abrir · Voltar fecha',
     ordem: '▲▼ escolher · OK pegar / soltar · Voltar salva',
-    playlist: '▲▼ escolher · OK tocar · Voltar retorna' };
+    playlist: '▲▼ escolher · OK marca / desmarca · Voltar aplica' };
   $('sSub').textContent = subs[cfg.view]; $('sHint').textContent = hints[cfg.view];
   var it = cfgItems(), MAX = 10, ini = Math.max(0, Math.min(cfg.sel - 4, it.length - MAX));
   $('sList').innerHTML = it.slice(ini, ini + MAX).map(function (x, k) {
@@ -699,9 +700,39 @@ function loadPlaylists() {
     });
   });
 }
-function tocarPlaylist(id) {
-  CONFIG.PLAYLIST_ID = id; store('playlist', id); store('lp.index', 0); store('lp.time', 0); store('lp.list', '');
-  startPlayer(); renderCfg();
+function marcadasSalvas() { try { return JSON.parse(store('pls.sel') || '[]'); } catch (e) { return []; } }
+/* junta os vídeos das playlists marcadas numa fila única (até 150) e reinicia o fundo */
+function montarFila(reiniciar) {
+  var sel = marcadasSalvas();
+  if (!sel.length) { store('fila', ''); if (reiniciar) startPlayer(); return; }
+  ytToken().then(function (tok) {
+    if (!tok) return;
+    var ids = [];
+    function pagina(pl, token, paginas) {
+      return ytGet('/playlistItems?part=contentDetails,status&maxResults=50&playlistId=' + pl + (token ? '&pageToken=' + token : ''), tok)
+        .then(function (r) {
+          (r.items || []).forEach(function (i) {
+            var v = i.contentDetails && i.contentDetails.videoId;
+            if (v && !(i.status && i.status.privacyStatus === 'private') && ids.indexOf(v) < 0) ids.push(v);
+          });
+          if (r.nextPageToken && paginas < 3) return pagina(pl, r.nextPageToken, paginas + 1);
+        });
+    }
+    sel.reduce(function (p, pl) { return p.then(function () { return pagina(pl, '', 0); }); }, Promise.resolve())
+      .then(function () {
+        if (!ids.length) { toast('As playlists marcadas não têm vídeos que dê para tocar'); return; }
+        if (store('shuffle') === '1') for (var i = ids.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)), t = ids[i]; ids[i] = ids[k]; ids[k] = t; }
+        var nova = ids.slice(0, 150).join(',');
+        var mudou = nova.split(',').sort().join() !== (store('fila') || '').split(',').sort().join();
+        if (mudou || reiniciar) { store('fila', nova); if (reiniciar) { store('lp.index', 0); store('lp.time', 0); startPlayer(); } }
+      });
+  });
+}
+function aplicarMarcadas() {
+  var antes = JSON.stringify(marcadasSalvas()), agora = JSON.stringify(cfg.marcadas);
+  if (antes === agora) return;
+  store('pls.sel', agora); toast(cfg.marcadas.length ? 'Montando a fila com ' + cfg.marcadas.length + ' playlists…' : 'Voltando para a playlist padrão');
+  montarFila(true);
 }
 function closeCfg() {
   cfg.open = false; cfg.moving = false; $('settings').style.display = 'none'; paint();
@@ -730,18 +761,18 @@ function cfgKey(k) {
   else if (k === KEY.DOWN) cfg.sel = Math.min(n - 1, s + 1);
   else if (k === KEY.BACK) {
     if (cfg.view === 'menu') { closeCfg(); return; }
+    if (cfg.view === 'playlist') aplicarMarcadas();
     cfg.view = 'menu'; cfg.sel = 0;
   } else if (k === KEY.OK) {
     if (cfg.view === 'menu') {
       if (s === 0) { cfg.view = 'ordem'; cfg.list = CONFIG.APPS.map(function (a) { return a.nome; }); cfg.inicial = cfg.list.join('|'); }
-      else { cfg.view = 'playlist'; loadPlaylists(); }
+      else { cfg.view = 'playlist'; cfg.marcadas = marcadasSalvas(); loadPlaylists(); }
       cfg.sel = 0; cfg.moving = false;
     } else if (cfg.view === 'playlist') {
       if (s === 0) { store('shuffle', store('shuffle') === '1' ? '0' : '1'); startPlayer(); }
       else if (cfg.pls && cfg.pls.length && cfg.pls[s - 1]) {
-        var p = cfg.pls[s - 1];
-        if (p.privada) toast('Essa playlist é privada: mude para "Não listada" no YouTube para tocar aqui');
-        else tocarPlaylist(p.id);
+        var id = cfg.pls[s - 1].id, pos = cfg.marcadas.indexOf(id);
+        if (pos >= 0) cfg.marcadas.splice(pos, 1); else cfg.marcadas.push(id);
       }
     }
   } else return;
@@ -749,6 +780,7 @@ function cfgKey(k) {
 }
 
 aplicarOrdem(); buildGear();
+setTimeout(function () { montarFila(false); }, 20000); setInterval(function () { montarFila(false); }, 6 * 3600 * 1000);
 buildBar(); loadClima(); setInterval(loadClima, 30 * 60 * 1000);
 buildTiles(); paint(); loadInstalled(); startPlayer(); startCarousels();
 if (CONFIG.AUTO_YOUTUBE) setTimeout(playOnYouTube, 2500);
