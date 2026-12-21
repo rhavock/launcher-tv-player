@@ -357,6 +357,7 @@ function paint() {
   tiles.forEach(function (t, i) { t.el.className = 'tile' + (focusRow === 2 && i === focusIdx ? ' focus' : ''); });
   var hb = document.querySelectorAll('.hdmi');
   for (var h = 0; h < hb.length; h++) hb[h].className = 'hdmi' + (focusRow === 1 && h === hdmiIdx ? ' focus' : '');
+  if ($('gear')) $('gear').className = focusRow === 3 ? 'focus' : '';
   var step = TILE_W + TILE_GAP, visible = VISIVEIS;
   if (focusIdx < paint.first) paint.first = focusIdx;
   else if (focusIdx > paint.first + visible - 1) paint.first = focusIdx - visible + 1;
@@ -367,12 +368,13 @@ paint.first = 0;
 var KEY = { RED: 403, GREEN: 404, YELLOW: 405, LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, OK: 13, BACK: 10009, PLAY: 415, PAUSE: 19, PLAYPAUSE: 10252, NEXT: 10233, PREV: 10232, FF: 417, RW: 412 };
 document.addEventListener('keydown', function (e) {
   var k = e.keyCode;
+  if (cfg.open) { cfgKey(k); e.preventDefault(); return; }
   if (hdmiOn) {                                   /* vendo o videogame: só o Voltar importa */
     if (k === KEY.BACK) { closeHdmi(); e.preventDefault(); }
     return;
   }
-  if (k === KEY.UP) focusRow = Math.max(0, focusRow - 1);
-  else if (k === KEY.DOWN) focusRow = Math.min(2, focusRow + 1);
+  if (k === KEY.UP) focusRow = ({ 2: 1, 1: 3, 3: 0, 0: 0 })[focusRow];
+  else if (k === KEY.DOWN) focusRow = ({ 0: 3, 3: 1, 1: 2, 2: 2 })[focusRow];
   else if (k === KEY.LEFT) {
     if (focusRow === 2) focusIdx = Math.max(0, focusIdx - 1);
     else if (focusRow === 1) hdmiIdx = Math.max(0, hdmiIdx - 1); else cmd('prev');
@@ -410,10 +412,12 @@ function youtubeApp() {
 }
 document.addEventListener('keyup', function (e) {
   if (e.keyCode !== KEY.OK) return;
+  if (cfg.open) { clearTimeout(okHold.timer); okHold.timer = null; okHold.fired = false; return; }
   if (okHold.timer) {                         /* soltou antes de 0,8 s: clique normal */
     clearTimeout(okHold.timer); okHold.timer = null;
     if (focusRow === 2) launch(tiles[focusIdx].app);
     else if (focusRow === 1) openHdmi(CONFIG.HDMI[hdmiIdx]);
+    else if (focusRow === 3) openCfg();
     else cmd('toggle');
     paint();
   }
@@ -620,6 +624,63 @@ function loadPlex() {
   });
 }
 
+/* ---------- configurações (engrenagem no canto superior direito) ---------- */
+var cfg = { open: false, sel: 0, moving: false, list: [], inicial: '' };
+function aplicarOrdem() {
+  var o = null; try { o = JSON.parse(store('ordem') || 'null'); } catch (e) {}
+  if (!o || !o.length) return;
+  var pos = function (a, i) { var p = o.indexOf(a.nome); return p < 0 ? 1000 + i : p; };
+  var idx = CONFIG.APPS.map(function (a, i) { return { a: a, p: pos(a, i) }; });
+  idx.sort(function (x, y) { return x.p - y.p; });
+  CONFIG.APPS = idx.map(function (x) { return x.a; });
+}
+function buildGear() {
+  var g = document.createElement('div'); g.id = 'gear'; g.textContent = '⚙';
+  g.addEventListener('click', function () { focusRow = 3; paint(); openCfg(); });
+  $('stage').appendChild(g);
+  var s = document.createElement('div'); s.id = 'settings';
+  s.innerHTML = '<div class="panel"><div class="sTitle">Configurações</div>' +
+    '<div class="sSub">Ordem dos quadrados</div><div id="sList"></div>' +
+    '<div class="sHint">▲▼ escolher · OK pegar / soltar · Voltar salva e fecha</div></div>';
+  $('stage').appendChild(s);
+}
+function openCfg() {
+  cfg.list = CONFIG.APPS.map(function (a) { return a.nome; });
+  cfg.inicial = cfg.list.join('|'); cfg.sel = 0; cfg.moving = false; cfg.open = true;
+  $('settings').style.display = 'block'; renderCfg();
+}
+function renderCfg() {
+  var html = cfg.list.map(function (n, i) {
+    var c = 'item' + (i === cfg.sel ? ' focus' : '') + (i === cfg.sel && cfg.moving ? ' moving' : '');
+    return '<div class="' + c + '"><span class="num">' + (i + 1) + '</span>' + n +
+      (i === cfg.sel && cfg.moving ? '<span class="arrows">▲▼</span>' : '') + '</div>';
+  }).join('');
+  html += '<div class="item reset' + (cfg.sel === cfg.list.length ? ' focus' : '') + '">↺ Voltar para a ordem original</div>';
+  $('sList').innerHTML = html;
+}
+function closeCfg() {
+  cfg.open = false; cfg.moving = false; $('settings').style.display = 'none';
+  if (cfg.list.join('|') !== cfg.inicial) { store('ordem', JSON.stringify(cfg.list)); location.reload(); return; }
+  paint();
+}
+function cfgKey(k) {
+  var n = cfg.list.length, s = cfg.sel, l = cfg.list;
+  if (k === KEY.UP) {
+    if (cfg.moving && s > 0 && s < n) { var t = l[s - 1]; l[s - 1] = l[s]; l[s] = t; }
+    cfg.sel = Math.max(0, s - 1);
+  } else if (k === KEY.DOWN) {
+    if (cfg.moving && s < n - 1) { var u = l[s + 1]; l[s + 1] = l[s]; l[s] = u; cfg.sel = s + 1; }
+    else if (!cfg.moving) cfg.sel = Math.min(n, s + 1);
+  } else if (k === KEY.OK) {
+    if (s === n) { store('ordem', ''); cfg.open = false; location.reload(); return; }
+    cfg.moving = !cfg.moving;
+  } else if (k === KEY.BACK) {
+    if (cfg.moving) cfg.moving = false; else { closeCfg(); return; }
+  } else return;
+  renderCfg();
+}
+
+aplicarOrdem(); buildGear();
 buildBar(); loadClima(); setInterval(loadClima, 30 * 60 * 1000);
 buildTiles(); paint(); loadInstalled(); startPlayer(); startCarousels();
 if (CONFIG.AUTO_YOUTUBE) setTimeout(playOnYouTube, 2500);
