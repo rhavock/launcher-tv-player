@@ -76,3 +76,23 @@
   #wDesc { font-size: 22px; color: #e3e7ee; vertical-align: middle; }
   #when #clock { display: inline; font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; vertical-align: middle; }
   #when #date { display: inline; font-size: 22px; color: #e3e7ee; margin-left: 14px; vertical-align: middle; }
+  /* engrenagem e tela de configurações */
+  #gear { position: absolute; top: 28px; right: 36px; width: 64px; height: 64px; border-radius: 50%;
+    background: rgba(20,26,36,.7); border: 3px solid rgba(255,255,255,.2); color: #e3e7ee;
+    font-size: 34px; line-height: 56px; text-align: center; transition: transform .2s, border-color .2s, opacity .4s; z-index: 5; }
+  #gear.focus { transform: scale(1.15); border-color: #f2b441; background: rgba(40,48,62,.95); }
+  #stage.videoOnly #gear { opacity: 0; }
+  #settings { display: none; position: absolute; top: 0; left: 0; width: 1920px; height: 1080px;
+    background: rgba(7,9,13,.94); z-index: 30; }
+  #settings .panel { position: absolute; left: 50%; top: 50px; width: 760px; margin-left: -380px; }
+  .sTitle { font-size: 44px; font-weight: 700; }
+  .sSub { font-size: 24px; color: #aab2c0; margin: 6px 0 18px; }
+  #sList .item { position: relative; height: 62px; line-height: 56px; padding: 0 24px; margin: 8px 0; border-radius: 14px;
+    background: rgba(30,37,50,.9); border: 3px solid transparent; font-size: 28px; font-weight: 600; }
+  #sList .item.focus { border-color: #f2b441; }
+  #sList .item.moving { background: #f2b441; color: #111; }
+  #sList .item.reset { font-size: 24px; color: #aab2c0; margin-top: 18px; }
+  #sList .num { display: inline-block; width: 44px; color: #6d7686; }
+  #sList .moving .num { color: #111; }
+  #sList .arrows { position: absolute; right: 24px; }
+  .sHint { font-size: 22px; color: #aab2c0; margin-top: 16px; }
