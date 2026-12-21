@@ -673,7 +673,7 @@ function diaLabel(iso) {
   return DIAS[d.getDay()] + ', ' + dm;
 }
 function epLabel(e) { return 'T' + e.season_number + 'E' + e.episode_number; }
-function openAgenda() {
+
 /* abre o app do serviço onde a série passa (episódio direto não é possível nos apps da TV) */
 function abrirSerie(s) {
   var app = null;
@@ -684,6 +684,7 @@ function abrirSerie(s) {
   if (!app) { toast((s.servico || 'Este serviço') + ' não tem quadrado no launcher'); return; }
   closeCfg(); toast('Abrindo ' + s.nome + ' no ' + app.nome); launch(app);
 }
+function openAgenda() {
   cfg.open = true; cfg.view = 'agenda'; cfg.sel = 0; cfg.moving = false;
   $('settings').style.display = 'block'; renderCfg();
 }
@@ -698,14 +699,14 @@ function agendaItems() {
   prox.sort(function (a, b) { return a.d < b.d ? -1 : 1; }); rec.sort(function (a, b) { return a.d > b.d ? -1 : 1; });
   var linha = function (x, tag) {
     return { html: '<span class="meta">' + esc(x.s.servico) + '</span><span class="quando' + (tag ? ' ' + tag : '') + '">' +
-      diaLabel(x.d) + '</span>' + esc(x.s.nome) + ' <span class="ep">' + epLabel(x.e) + '</span>' };
       diaLabel(x.d) + '</span>' + esc(x.s.nome) + ' <span class="ep">' + epLabel(x.e) + '</span>', abre: x.s };
+  };
   var out = [];
   if (prox.length) { out.push({ html: 'Próximos episódios', cls: ' grupo' }); prox.forEach(function (x) { out.push(linha(x, x.d === hoje ? 'hoje' : '')); }); }
   if (rec.length) { out.push({ html: 'Saíram nos últimos 7 dias', cls: ' grupo' }); rec.forEach(function (x) { out.push(linha(x, 'saiu')); }); }
   if (sem.length) { out.push({ html: 'Sem data anunciada', cls: ' grupo' });
-    sem.forEach(function (s) { out.push({ html: '<span class="meta">' + esc(s.servico) + '</span>' + esc(s.nome), cls: ' reset' }); }); }
     sem.forEach(function (s) { out.push({ html: '<span class="meta">' + esc(s.servico) + '</span>' + esc(s.nome), cls: ' reset', abre: s }); }); }
+  return out;
 }
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function cfgItems() {
@@ -737,8 +738,8 @@ function cfgItems() {
 function renderCfg() {
   var subs = { agenda: 'Agenda das suas séries favoritas', menu: 'Escolha uma opção', ordem: 'Ordem dos quadrados',
     playlist: 'Playlists de fundo · marque as que devem tocar (' + cfg.marcadas.length + ' marcadas)' };
-  var hints = { agenda: '▲▼ rolar · Voltar fecha', menu: '▲▼ escolher · OK abrir · Voltar fecha',
   var hints = { agenda: '▲▼ escolher · OK abre o app da série · Voltar fecha', menu: '▲▼ escolher · OK abrir · Voltar fecha',
+    ordem: '▲▼ escolher · OK pegar / soltar · Voltar salva',
     playlist: '▲▼ escolher · OK marca / desmarca · Voltar aplica' };
   $('sSub').textContent = subs[cfg.view]; $('sHint').textContent = hints[cfg.view];
   $('settings').querySelector('.sTitle').textContent = cfg.view === 'agenda' ? 'Lançamentos' : 'Configurações';
