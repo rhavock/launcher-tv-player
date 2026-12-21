@@ -298,11 +298,13 @@ function loadFavorites() {
     })
     .then(function (shows) {
       tiles.forEach(function (t) { t.fav = []; });
+      AGENDA = [];
       shows.forEach(function (d) {
         if (!d || !(d.poster_path || d.backdrop_path)) return;
         var wp = (d['watch/providers'] && d['watch/providers'].results && d['watch/providers'].results[CONFIG.REGIAO]) || {};
         var ids = (wp.flatrate || []).concat(wp.ads || []).map(function (x) { return x.provider_id; });
         var slide = { titulo: d.name, tag: tagFor(d), img: 'https://image.tmdb.org/t/p/w500' + (d.poster_path || d.backdrop_path) };
+        AGENDA.push({ nome: d.name, next: d.next_episode_to_air, last: d.last_episode_to_air, servico: ((wp.flatrate || wp.ads || [])[0] || {}).provider_name || '' });
         tiles.forEach(function (t) {
           var p = t.app.provider || [];
           for (var i = 0; i < p.length; i++) if (ids.indexOf(p[i]) >= 0) { t.fav.push(slide); break; }
@@ -357,7 +359,7 @@ function paint() {
   tiles.forEach(function (t, i) { t.el.className = 'tile' + (focusRow === 2 && i === focusIdx ? ' focus' : ''); });
   var hb = document.querySelectorAll('.hdmi');
   for (var h = 0; h < hb.length; h++) hb[h].className = 'hdmi' + (focusRow === 1 && h === hdmiIdx ? ' focus' : '');
-  if ($('gear')) $('gear').className = focusRow === 3 ? 'focus' : '';
+  if ($('gear')) { $('gear').className = focusRow === 3 && topIdx === 1 ? 'focus' : ''; $('listBtn').className = focusRow === 3 && topIdx === 0 ? 'focus' : ''; }
   var step = TILE_W + TILE_GAP, visible = VISIVEIS;
   if (focusIdx < paint.first) paint.first = focusIdx;
   else if (focusIdx > paint.first + visible - 1) paint.first = focusIdx - visible + 1;
@@ -377,11 +379,11 @@ document.addEventListener('keydown', function (e) {
   else if (k === KEY.DOWN) focusRow = ({ 0: 3, 3: 1, 1: 2, 2: 2 })[focusRow];
   else if (k === KEY.LEFT) {
     if (focusRow === 2) focusIdx = Math.max(0, focusIdx - 1);
-    else if (focusRow === 1) hdmiIdx = Math.max(0, hdmiIdx - 1); else cmd('prev');
+    else if (focusRow === 1) hdmiIdx = Math.max(0, hdmiIdx - 1); else if (focusRow === 3) topIdx = 0; else cmd('prev');
   }
   else if (k === KEY.RIGHT) {
     if (focusRow === 2) focusIdx = Math.min(tiles.length - 1, focusIdx + 1);
-    else if (focusRow === 1) hdmiIdx = Math.min(CONFIG.HDMI.length - 1, hdmiIdx + 1); else cmd('next');
+    else if (focusRow === 1) hdmiIdx = Math.min(CONFIG.HDMI.length - 1, hdmiIdx + 1); else if (focusRow === 3) topIdx = 1; else cmd('next');
   }
   else if (k === KEY.OK) {
     if (!okHold.timer && !okHold.fired) {
@@ -417,7 +419,7 @@ document.addEventListener('keyup', function (e) {
     clearTimeout(okHold.timer); okHold.timer = null;
     if (focusRow === 2) launch(tiles[focusIdx].app);
     else if (focusRow === 1) openHdmi(CONFIG.HDMI[hdmiIdx]);
-    else if (focusRow === 3) openCfg();
+    else if (focusRow === 3) { if (topIdx === 0) openAgenda(); else openCfg(); }
     else cmd('toggle');
     paint();
   }
@@ -625,6 +627,7 @@ function loadPlex() {
 }
 
 /* ---------- configurações (engrenagem no canto superior direito) ---------- */
+var AGENDA = [], topIdx = 1;
 var cfg = { open: false, view: 'menu', sel: 0, moving: false, list: [], inicial: '', pls: null, marcadas: [] };
 var plSalva = store('playlist'); if (plSalva) CONFIG.PLAYLIST_ID = plSalva;
 function aplicarOrdem() {
@@ -639,6 +642,9 @@ function buildGear() {
   var g = document.createElement('div'); g.id = 'gear'; g.textContent = '⚙';
   g.addEventListener('click', function () { focusRow = 3; paint(); openCfg(); });
   $('stage').appendChild(g);
+  var lb = document.createElement('div'); lb.id = 'listBtn'; lb.textContent = '☰';
+  lb.addEventListener('click', function () { focusRow = 3; topIdx = 0; paint(); openAgenda(); });
+  $('stage').appendChild(lb);
   var s = document.createElement('div'); s.id = 'settings';
   s.innerHTML = '<div class="panel"><div class="sTitle">Configurações</div>' +
     '<div class="sSub" id="sSub"></div><div id="sList"></div><div class="sHint" id="sHint"></div></div>';
@@ -648,8 +654,44 @@ function openCfg() {
   cfg.open = true; cfg.view = 'menu'; cfg.sel = 0; cfg.moving = false;
   $('settings').style.display = 'block'; renderCfg();
 }
+/* ---------- agenda: próximos episódios das séries favoritas ---------- */
+var DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+function diaLabel(iso) {
+  var p = iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), h = new Date(); h.setHours(0, 0, 0, 0);
+  var dif = Math.round((d - h) / 864e5), dm = p[2] + '/' + p[1];
+  if (dif === 0) return 'Hoje';
+  if (dif === 1) return 'Amanhã';
+  if (dif === -1) return 'Ontem';
+  return DIAS[d.getDay()] + ', ' + dm;
+}
+function epLabel(e) { return 'T' + e.season_number + 'E' + e.episode_number; }
+function openAgenda() {
+  cfg.open = true; cfg.view = 'agenda'; cfg.sel = 0; cfg.moving = false;
+  $('settings').style.display = 'block'; renderCfg();
+}
+function agendaItems() {
+  if (!AGENDA.length) return [{ html: 'Nenhuma série favorita ainda — marque com ❤ no themoviedb.org', cls: ' reset' }];
+  var hoje = iso(new Date()), semana = iso(new Date(Date.now() - 7 * 864e5)), prox = [], rec = [], sem = [];
+  AGENDA.forEach(function (s) {
+    if (s.next && s.next.air_date) prox.push({ s: s, e: s.next, d: s.next.air_date });
+    if (s.last && s.last.air_date && s.last.air_date >= semana && s.last.air_date <= hoje) rec.push({ s: s, e: s.last, d: s.last.air_date });
+    if (!s.next || !s.next.air_date) sem.push(s);
+  });
+  prox.sort(function (a, b) { return a.d < b.d ? -1 : 1; }); rec.sort(function (a, b) { return a.d > b.d ? -1 : 1; });
+  var linha = function (x, tag) {
+    return { html: '<span class="meta">' + esc(x.s.servico) + '</span><span class="quando' + (tag ? ' ' + tag : '') + '">' +
+      diaLabel(x.d) + '</span>' + esc(x.s.nome) + ' <span class="ep">' + epLabel(x.e) + '</span>' };
+  };
+  var out = [];
+  if (prox.length) { out.push({ html: 'Próximos episódios', cls: ' grupo' }); prox.forEach(function (x) { out.push(linha(x, x.d === hoje ? 'hoje' : '')); }); }
+  if (rec.length) { out.push({ html: 'Saíram nos últimos 7 dias', cls: ' grupo' }); rec.forEach(function (x) { out.push(linha(x, 'saiu')); }); }
+  if (sem.length) { out.push({ html: 'Sem data anunciada', cls: ' grupo' });
+    sem.forEach(function (s) { out.push({ html: '<span class="meta">' + esc(s.servico) + '</span>' + esc(s.nome), cls: ' reset' }); }); }
+  return out;
+}
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function cfgItems() {
+  if (cfg.view === 'agenda') return agendaItems();
   if (cfg.view === 'menu') return [
     { html: '☰  Ordem dos quadrados' },
     { html: '♫  Playlist de fundo' }
@@ -675,12 +717,13 @@ function cfgItems() {
   return lista;
 }
 function renderCfg() {
-  var subs = { menu: 'Escolha uma opção', ordem: 'Ordem dos quadrados',
+  var subs = { agenda: 'Agenda das suas séries favoritas', menu: 'Escolha uma opção', ordem: 'Ordem dos quadrados',
     playlist: 'Playlists de fundo · marque as que devem tocar (' + cfg.marcadas.length + ' marcadas)' };
-  var hints = { menu: '▲▼ escolher · OK abrir · Voltar fecha',
+  var hints = { agenda: '▲▼ rolar · Voltar fecha', menu: '▲▼ escolher · OK abrir · Voltar fecha',
     ordem: '▲▼ escolher · OK pegar / soltar · Voltar salva',
     playlist: '▲▼ escolher · OK marca / desmarca · Voltar aplica' };
   $('sSub').textContent = subs[cfg.view]; $('sHint').textContent = hints[cfg.view];
+  $('settings').querySelector('.sTitle').textContent = cfg.view === 'agenda' ? 'Lançamentos' : 'Configurações';
   var it = cfgItems(), MAX = 10, ini = Math.max(0, Math.min(cfg.sel - 4, it.length - MAX));
   $('sList').innerHTML = it.slice(ini, ini + MAX).map(function (x, k) {
     var i = ini + k;
@@ -760,7 +803,7 @@ function cfgKey(k) {
   if (k === KEY.UP) cfg.sel = Math.max(0, s - 1);
   else if (k === KEY.DOWN) cfg.sel = Math.min(n - 1, s + 1);
   else if (k === KEY.BACK) {
-    if (cfg.view === 'menu') { closeCfg(); return; }
+    if (cfg.view === 'menu' || cfg.view === 'agenda') { closeCfg(); return; }
     if (cfg.view === 'playlist') aplicarMarcadas();
     cfg.view = 'menu'; cfg.sel = 0;
   } else if (k === KEY.OK) {
