@@ -288,8 +288,16 @@ function loadFavorites() {
   if (!CONFIG.TMDB_SESSION || !CONFIG.TMDB_ACCOUNT) return;
   var base = 'https://api.themoviedb.org/3';
   var auth = '?api_key=' + CONFIG.TMDB_KEY + '&language=pt-BR';
-  fetch(base + '/account/' + CONFIG.TMDB_ACCOUNT + '/favorite/tv' + auth + '&session_id=' + CONFIG.TMDB_SESSION + '&sort_by=created_at.desc')
-    .then(function (r) { return r.ok ? r.json() : { results: [] }; })
+  var favUrl = base + '/account/' + CONFIG.TMDB_ACCOUNT + '/favorite/tv' + auth + '&session_id=' + CONFIG.TMDB_SESSION + '&sort_by=created_at.desc';
+  var pega = function (p) { return fetch(favUrl + '&page=' + p).then(function (r) { return r.ok ? r.json() : { results: [] }; }); };
+  pega(1)
+    .then(function (f1) {
+      var extras = [];
+      for (var p = 2; p <= Math.min(f1.total_pages || 1, 5); p++) extras.push(pega(p));
+      return Promise.all(extras).then(function (rs) {
+        return { results: rs.reduce(function (acc, r) { return acc.concat(r.results || []); }, f1.results || []) };
+      });
+    })
     .then(function (fav) {
       return Promise.all((fav.results || []).map(function (s) {
         return fetch(base + '/tv/' + s.id + auth + '&append_to_response=watch%2Fproviders')
@@ -304,7 +312,7 @@ function loadFavorites() {
         var wp = (d['watch/providers'] && d['watch/providers'].results && d['watch/providers'].results[CONFIG.REGIAO]) || {};
         var ids = (wp.flatrate || []).concat(wp.ads || []).map(function (x) { return x.provider_id; });
         var slide = { titulo: d.name, tag: tagFor(d), img: 'https://image.tmdb.org/t/p/w500' + (d.poster_path || d.backdrop_path) };
-        AGENDA.push({ nome: d.name, next: d.next_episode_to_air, last: d.last_episode_to_air, servico: ((wp.flatrate || wp.ads || [])[0] || {}).provider_name || '' });
+        AGENDA.push({ nome: d.name, next: d.next_episode_to_air, last: d.last_episode_to_air, ativa: d.in_production, servico: ((wp.flatrate || wp.ads || [])[0] || {}).provider_name || '' });
         tiles.forEach(function (t) {
           var p = t.app.provider || [];
           for (var i = 0; i < p.length; i++) if (ids.indexOf(p[i]) >= 0) { t.fav.push(slide); break; }
@@ -675,7 +683,7 @@ function agendaItems() {
   AGENDA.forEach(function (s) {
     if (s.next && s.next.air_date) prox.push({ s: s, e: s.next, d: s.next.air_date });
     if (s.last && s.last.air_date && s.last.air_date >= semana && s.last.air_date <= hoje) rec.push({ s: s, e: s.last, d: s.last.air_date });
-    if (!s.next || !s.next.air_date) sem.push(s);
+    if ((!s.next || !s.next.air_date) && s.ativa) sem.push(s);
   });
   prox.sort(function (a, b) { return a.d < b.d ? -1 : 1; }); rec.sort(function (a, b) { return a.d > b.d ? -1 : 1; });
   var linha = function (x, tag) {
