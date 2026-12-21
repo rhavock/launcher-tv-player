@@ -84,7 +84,7 @@
   #stage.videoOnly #gear { opacity: 0; }
   #settings { display: none; position: absolute; top: 0; left: 0; width: 1920px; height: 1080px;
     background: rgba(7,9,13,.94); z-index: 30; }
-  #settings .panel { position: absolute; left: 50%; top: 50px; width: 760px; margin-left: -380px; }
+  #settings .panel { position: absolute; left: 50%; top: 50px; width: 960px; margin-left: -480px; }
   .sTitle { font-size: 44px; font-weight: 700; }
   .sSub { font-size: 24px; color: #aab2c0; margin: 6px 0 18px; }
   #sList .item { position: relative; height: 62px; line-height: 56px; padding: 0 24px; margin: 8px 0; border-radius: 14px;
@@ -104,3 +104,12 @@
   #sList .chk { display: inline-block; width: 30px; height: 30px; line-height: 26px; margin: 0 16px 0 0; vertical-align: -4px;
     border-radius: 8px; border: 3px solid #6d7686; text-align: center; font-size: 22px; font-weight: 800; }
   #sList .chk.on { background: #4ade80; border-color: #4ade80; color: #0b1a10; }
+  /* botão da agenda (☰) ao lado da engrenagem */
+#listBtn { position: absolute; top: 28px; right: 116px; width: 64px; height: 64px; border-radius: 50%; background: rgba(20,26,36,.7); border: 3px solid rgba(255,255,255,.2); color: #e3e7ee; font-size: 30px; line-height: 56px; text-align: center; transition: transform .2s, border-color .2s, opacity .4s; z-index: 5; }
+#listBtn.focus { transform: scale(1.15); border-color: #f2b441; background: rgba(40,48,62,.95); }
+#stage.videoOnly #listBtn { opacity: 0; }
+#sList .item.grupo { background: transparent; border-color: transparent; height: 44px; line-height: 44px; margin: 14px 0 0; padding: 0 4px; font-size: 18px; letter-spacing: 3px; text-transform: uppercase; color: #f2b441; }
+#sList .quando { display: inline-block; width: 150px; font-size: 22px; color: #aab2c0; }
+#sList .quando.hoje { color: #4ade80; font-weight: 700; }
+#sList .quando.saiu { color: #f2b441; }
+#sList .ep { font-size: 20px; color: #aab2c0; font-weight: 500; }
