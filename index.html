@@ -48,6 +48,7 @@
             startSeconds: parseInt(q.t || '0', 10) || 0
           });
           player.setLoop(true);
+          if (q.shuffle === '1') setTimeout(function () { player.setShuffle(true); player.nextVideo(); }, 1500);
           setInterval(report, 5000);
         },
         onStateChange: report,
